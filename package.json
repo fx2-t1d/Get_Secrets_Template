@@ -1,0 +1,11 @@
+{
+  "name": "secret-sync-action",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "libsodium-wrappers": "0.7.15"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

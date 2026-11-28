@@ -1,0 +1,143 @@
+name: Sync signing secrets
+description: Copy signing secrets from a supported provider to a repository and start validation.
+inputs:
+  provider:
+    description: Secret provider, either bitwarden or 1password.
+    required: true
+  provider-token:
+    description: Read-only provider automation token.
+    required: true
+  app-client-id:
+    description: GitHub App client ID.
+    required: true
+  repository:
+    description: Target repository in owner/name format.
+    required: true
+  ref:
+    description: Trusted target branch containing the validation workflow.
+    default: main
+  workflow:
+    description: Target workflow file to dispatch after synchronization.
+    default: validate_secrets.yml
+  ref-teamid:
+    description: Provider reference for TEAMID.
+    required: true
+  ref-gh-pat:
+    description: Provider reference for GH_PAT.
+    required: true
+  ref-fastlane-key-id:
+    description: Provider reference for FASTLANE_KEY_ID.
+    required: true
+  ref-fastlane-issuer-id:
+    description: Provider reference for FASTLANE_ISSUER_ID.
+    required: true
+  ref-fastlane-key:
+    description: Provider reference for FASTLANE_KEY.
+    required: true
+  ref-match-password:
+    description: Provider reference for MATCH_PASSWORD.
+    required: true
+  ref-app-private-key:
+    description: Provider reference for the GitHub App private key.
+    required: true
+  bitwarden-region:
+    description: Bitwarden cloud region, us or eu.
+    default: us
+  bitwarden-base-url:
+    description: Optional HTTPS base URL for self-hosted Bitwarden.
+    default: ""
+  onepassword-cli-version:
+    description: Version of the 1Password CLI.
+    default: "2.32.0"
+runs:
+  using: composite
+  steps:
+    - name: Install pinned encryption dependency
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: npm ci --prefix "$ACTION_PATH" --omit=dev --ignore-scripts --no-audit --no-fund
+
+    - name: Validate configuration
+      id: config
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PROVIDER: ${{ inputs.provider }}
+        PROVIDER_TOKEN: ${{ inputs.provider-token }}
+        APP_CLIENT_ID: ${{ inputs.app-client-id }}
+        TARGET_REPOSITORY: ${{ inputs.repository }}
+        TARGET_REF: ${{ inputs.ref }}
+        TARGET_WORKFLOW: ${{ inputs.workflow }}
+        REF_TEAMID: ${{ inputs.ref-teamid }}
+        REF_GH_PAT: ${{ inputs.ref-gh-pat }}
+        REF_FASTLANE_KEY_ID: ${{ inputs.ref-fastlane-key-id }}
+        REF_FASTLANE_ISSUER_ID: ${{ inputs.ref-fastlane-issuer-id }}
+        REF_FASTLANE_KEY: ${{ inputs.ref-fastlane-key }}
+        REF_MATCH_PASSWORD: ${{ inputs.ref-match-password }}
+        REF_APP_PRIVATE_KEY: ${{ inputs.ref-app-private-key }}
+        BITWARDEN_REGION: ${{ inputs.bitwarden-region }}
+        BITWARDEN_BASE_URL: ${{ inputs.bitwarden-base-url }}
+      run: node "$ACTION_PATH/scripts/sync.js" validate
+
+    - name: Load provider secrets (Bitwarden)
+      if: inputs.provider == 'bitwarden'
+      id: bitwarden
+      uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3.0.1
+      with:
+        access_token: ${{ inputs.provider-token }}
+        cloud_region: ${{ steps.config.outputs.region }}
+        base_url: ${{ inputs.bitwarden-base-url }}
+        set_env: "false"
+        secrets: |
+          ${{ inputs.ref-teamid }} > TEAMID
+          ${{ inputs.ref-gh-pat }} > GH_PAT
+          ${{ inputs.ref-fastlane-key-id }} > FASTLANE_KEY_ID
+          ${{ inputs.ref-fastlane-issuer-id }} > FASTLANE_ISSUER_ID
+          ${{ inputs.ref-fastlane-key }} > FASTLANE_KEY
+          ${{ inputs.ref-match-password }} > MATCH_PASSWORD
+          ${{ inputs.ref-app-private-key }} > APP_PRIVATE_KEY
+
+    - name: Load provider secrets (1Password)
+      if: inputs.provider == '1password'
+      id: onepassword
+      uses: 1password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2 # v5.0.1
+      with:
+        export-env: "false"
+        version: ${{ inputs.onepassword-cli-version }}
+      env:
+        OP_SERVICE_ACCOUNT_TOKEN: ${{ inputs.provider-token }}
+        TEAMID: ${{ inputs.ref-teamid }}
+        GH_PAT: ${{ inputs.ref-gh-pat }}
+        FASTLANE_KEY_ID: ${{ inputs.ref-fastlane-key-id }}
+        FASTLANE_ISSUER_ID: ${{ inputs.ref-fastlane-issuer-id }}
+        FASTLANE_KEY: ${{ inputs.ref-fastlane-key }}
+        MATCH_PASSWORD: ${{ inputs.ref-match-password }}
+        APP_PRIVATE_KEY: ${{ inputs.ref-app-private-key }}
+
+    - name: Create target-scoped GitHub App token
+      id: app
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ steps.bitwarden.outputs.APP_PRIVATE_KEY || steps.onepassword.outputs.APP_PRIVATE_KEY }}
+        owner: ${{ steps.config.outputs.owner }}
+        repositories: ${{ steps.config.outputs.repository }}
+        permission-secrets: write
+        permission-actions: write
+
+    - name: Sync secrets and start validation
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ steps.app.outputs.token }}
+        TARGET_REPOSITORY: ${{ inputs.repository }}
+        TARGET_REF: ${{ inputs.ref }}
+        TARGET_WORKFLOW: ${{ inputs.workflow }}
+        TEAMID: ${{ steps.bitwarden.outputs.TEAMID || steps.onepassword.outputs.TEAMID }}
+        GH_PAT: ${{ steps.bitwarden.outputs.GH_PAT || steps.onepassword.outputs.GH_PAT }}
+        FASTLANE_KEY_ID: ${{ steps.bitwarden.outputs.FASTLANE_KEY_ID || steps.onepassword.outputs.FASTLANE_KEY_ID }}
+        FASTLANE_ISSUER_ID: ${{ steps.bitwarden.outputs.FASTLANE_ISSUER_ID || steps.onepassword.outputs.FASTLANE_ISSUER_ID }}
+        FASTLANE_KEY: ${{ steps.bitwarden.outputs.FASTLANE_KEY || steps.onepassword.outputs.FASTLANE_KEY }}
+        MATCH_PASSWORD: ${{ steps.bitwarden.outputs.MATCH_PASSWORD || steps.onepassword.outputs.MATCH_PASSWORD }}
+      run: node "$ACTION_PATH/scripts/sync.js" sync
