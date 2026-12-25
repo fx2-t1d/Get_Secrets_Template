@@ -99,11 +99,11 @@ async function sync(env, run = spawnSync) {
       key_id: publicKey.key_id,
     });
     invoke(['api', '--method', 'PUT', `repos/${dest.full}/actions/secrets/${name}`, '--input', '-'],
-      input, `Failed to update ${name}; validation was not started. Some secrets may already have changed.`);
+      input, `Failed to update ${name}; the target workflow was not started. Some secrets may already have changed.`);
   }
   invoke(['workflow', 'run', dest.workflow, '--repo', dest.full, '--ref', dest.ref], undefined,
-    'Secrets were updated, but validation could not be started.');
-  console.log('Secrets updated and validation workflow queued.');
+    'Secrets were updated, but the target workflow could not be started.');
+  console.log('Secrets updated and target workflow queued.');
 }
 
 async function main() {

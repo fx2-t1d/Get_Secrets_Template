@@ -1,5 +1,5 @@
 name: Sync signing secrets
-description: Copy signing secrets from a supported provider to a repository and start validation.
+description: Copy signing secrets from a supported provider to a repository and start a target workflow.
 inputs:
   provider:
     description: Secret provider, either bitwarden or 1password.
@@ -14,7 +14,7 @@ inputs:
     description: Target repository in owner/name format.
     required: true
   ref:
-    description: Trusted target branch containing the validation workflow.
+    description: Trusted target branch containing the target workflow.
     default: main
   workflow:
     description: Target workflow file to dispatch after synchronization.
