@@ -87,6 +87,15 @@ test('validates all values first, encrypts each exact value and dispatches only 
   });
   assert.deepEqual(calls[7].args, ['workflow', 'run', 'validate_secrets.yml', '--repo', env.TARGET_REPOSITORY, '--ref', 'main']);
 
+  const buildEnv = { ...secrets(), TARGET_WORKFLOW: 'build_mfs.yml' };
+  const buildCalls = [];
+  await sync(buildEnv, (command, args) => {
+    buildCalls.push(args);
+    if (buildCalls.length === 1) return { status: 0, stdout: JSON.stringify({ key_id: 'key-id', key }) };
+    return { status: 0 };
+  });
+  assert.deepEqual(buildCalls[7], ['workflow', 'run', 'build_mfs.yml', '--repo', buildEnv.TARGET_REPOSITORY, '--ref', 'main']);
+
   let invoked = false;
   await assert.rejects(sync({ ...env, MATCH_PASSWORD: '' }, () => { invoked = true; }), /MATCH_PASSWORD/);
   assert.equal(invoked, false);
@@ -126,7 +135,7 @@ test('reports dispatch failure separately from synchronization failure', async (
     calls += 1;
     if (calls === 1) return { status: 0, stdout: JSON.stringify({ key_id: 'key-id', key }) };
     return { status: calls === 8 ? 1 : 0 };
-  }), /updated, but validation could not be started/);
+  }), /updated, but the target workflow could not be started/);
   assert.equal(calls, 8);
 });
 

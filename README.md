@@ -2,10 +2,10 @@
 
 This repository contains a reusable action and a manual workflow that copy six
 signing secrets from a supported secret provider to a target GitHub repository,
-then start a fresh validation workflow. It is independent of the target
+then start a fresh target workflow. It is independent of the target
 repository's upstream syncs: no change or patch to its existing build workflows
-is required. The initial target is compatible with `MFS_DEV`'s
-`validate_secrets.yml`.
+is required. The initial target supports `MFS_DEV`'s `validate_secrets.yml` and
+`build_mfs.yml`.
 
 ## Create your private controller
 
@@ -58,7 +58,7 @@ below would be lost. See
   logs, visible step names, references, configuration and error messages may
   identify the provider. Repository variables are not secrets. Use a private
   controller repository if disclosure of provider choice is a concern.
-- No automatic verification that the target validation job succeeds. Dispatch
+- No automatic verification that the target workflow succeeds. Dispatch
   means GitHub accepted the request; check the target repository's Actions tab.
 
 ## Setup
@@ -119,12 +119,14 @@ below would be lost. See
    reference is a distinct `op://vault/item/field` reference. References are
    identifiers, not the values themselves, but may disclose provider choice or
    organizational details.
-6. From the controller's Actions tab, run **Sync secrets and validate**, choosing
-   a target repository and trusted branch. The selected repository must have a
-   manually dispatchable `validate_secrets.yml` on its default branch, and the
-   selected branch must contain the trusted version to run. Check the target
-   Actions tab for the result. Other repositories with the same six secret
-   names and workflow can use the same controller and provider token.
+6. From the controller's Actions tab, run **Sync secrets and run target
+   workflow**, choosing a target repository, trusted branch, and workflow
+   filename. The selected workflow must support `workflow_dispatch` and exist
+   on the selected branch. For `MFS_DEV`, choose `validate_secrets.yml` to
+   validate the signing configuration or `build_mfs.yml` to build and upload to
+   TestFlight after the secrets are synced. Check the target Actions tab for the
+   result. Other repositories with the same six secret names can use the same
+   controller and provider token.
 
 The supplied controller workflow permits only its `main` branch and uses the
 `secret-sync` environment. The workflow's branch check is defense in depth,
@@ -134,23 +136,25 @@ controller's default branch or copying the workflow, update both its check and
 the environment restrictions. The composite action does not itself enforce
 these protections; every caller must use an appropriately protected environment.
 
-For a different target workflow filename, call the composite action directly
-and set `workflow`; for a different set of secret names, code changes are
-currently required. Protect the controller's default branch, pin external
-actions, and only run trusted controller and target branches. A person able
-to change a trusted workflow can deliberately exfiltrate secrets.
+The manual controller accepts a target workflow filename; callers of the
+composite action can also set `workflow` directly. For a different set of
+secret names, code changes are currently required. Protect the controller's
+default branch, pin external actions, and only run trusted controller and
+target branches. A person able to change a trusted workflow can deliberately
+exfiltrate secrets.
 
 ## Sync and failure behavior
 
 GitHub reads repository secrets when a run is queued. Sync completes **before**
-the target validation run is dispatched, so that run gets the new values.
+the target workflow is dispatched, so that run gets the new values.
 Already queued or running builds keep their previous snapshot. Other workflows
 can still be run independently; after rotation, sync before starting them.
 
 GitHub updates repository secrets one at a time, not as a transaction. If an
 update fails, some secrets may already have changed; the action stops without
-starting validation. Correct the problem and rerun. If dispatch fails after
-the writes, rerun or start validation manually after checking the cause.
+starting the target workflow. Correct the problem and rerun. If dispatch fails
+after the writes, rerun or start the target workflow manually after checking
+the cause.
 The supplied workflow serializes runs for the same target within one controller;
 it cannot prevent a different controller or a human from modifying the target
 secrets at the same time.
@@ -162,9 +166,11 @@ unnecessary debug logging, print secrets, upload them as artifacts, or run
 untrusted actions in a privileged job. The supplied controller requests a
 GitHub-hosted `ubuntu-latest` runner; if you change it to a self-hosted runner,
 the runner host and any processes on it must be trusted with all these secrets.
-The target validation workflow may use a different runner and has its own trust
-requirements. The token can access all secrets allowed
-to its provider identity; use separate, limited identities when appropriate.
+The target workflow may use a different runner and has its own trust
+requirements. For example, `MFS_DEV` builds use its self-hosted Mac runner,
+while this controller remains on GitHub-hosted Ubuntu. The token can access
+all secrets allowed to its provider identity; use separate, limited identities
+when appropriate.
 
 ## Testing
 
